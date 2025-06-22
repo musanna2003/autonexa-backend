@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const app = express();
 const port = process.env.PORT || 3000;
 
@@ -41,7 +41,21 @@ async function run() {
       res.send(result);
     })
 
-    
+    // details get
+    app.get('/cars/details/:id', async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      const result = await carsCollection.findOne(query);
+      res.send(result);
+    });
+
+    // my cars
+    app.get('/mycars/:email', async (req, res) => {
+      const user = req.params.email;
+      const query = { user: user };
+      const result = await carsCollection.find(query).toArray();
+      res.send(result);
+    });
 
     //post
     app.post('/cars', async(req,res) => {
