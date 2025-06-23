@@ -65,6 +65,31 @@ async function run() {
       res.send(result);
     })
 
+    // edit patch
+    app.patch('/cars/details/:id', async (req, res) => {
+      const id = req.params.id;
+      const updateFields = req.body;
+
+      const query = { _id: new ObjectId(id) };
+      const updateDoc = {
+        $set: updateFields
+      };
+
+      const result = await carsCollection.updateOne(query, updateDoc);
+      res.send(result);
+    });
+
+
+    // delet car
+    app.delete('/cars/details/:id', async(req,res) =>{
+      const id = req.params.id;
+      const query = {_id:new ObjectId(id)}
+      const result = await carsCollection.deleteOne(query);
+      res.send(result);
+    })
+
+
+
 
     //for booking
     const bookingsCollection = client.db('ph_assignment_11').collection('bookings')
