@@ -116,6 +116,22 @@ async function run() {
       res.send(result);
     });
 
+    // patch edit booking
+    // edit patch
+    app.patch('/bookings/:id', async (req, res) => {
+      const id = req.params.id;
+      const updateFields = req.body;
+
+      const query = { _id: new ObjectId(id) };
+      const updateDoc = {
+        $set: updateFields
+      };
+
+      const result = await bookingsCollection.updateOne(query, updateDoc);
+      res.send(result);
+    });
+
+
 
 
     
