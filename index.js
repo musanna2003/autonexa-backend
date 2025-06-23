@@ -65,6 +65,34 @@ async function run() {
       res.send(result);
     })
 
+
+    //for booking
+    const bookingsCollection = client.db('ph_assignment_11').collection('bookings')
+
+    //booking post
+    app.post('/bookings', async(req,res) => {
+      const newPost = req.body;
+      console.log(newPost);
+      const result = await bookingsCollection.insertOne(newPost);
+      res.send(result);
+    });
+
+    // my bookings
+    app.get('/bookings/:email', async (req, res) => {
+      const user = req.params.email;
+      const query = { user: user };
+      const result = await bookingsCollection.find(query).toArray();
+      for (const booking of result){
+        const carId = booking.booking_id;
+        const carQr = {_id : new ObjectId(carId)}
+        const car = await carsCollection.findOne(carQr);
+        booking.carDetails=car;
+      }
+      res.send(result);
+    });
+
+
+
     
 
     // Send a ping to confirm a successful connection
