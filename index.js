@@ -29,15 +29,35 @@ async function run() {
     const carsCollection = client.db('ph_assignment_11').collection('cars')
 
     // get raw
-    app.get('/cars', async(req, res) =>{
-      const result = await carsCollection.find().toArray();
+    app.get('/cars/:sort', async (req, res) => {
+      const type = req.params.sort;
+      let sortOption = {};
+      let result;
+
+      if (type === "new") {
+        sortOption = { date: -1 };
+      } else if (type === "old") {
+        sortOption = { date: 1 };
+      } else if (type === "high") {
+        sortOption = { dailyRentalPrice: -1 }; // High to low
+      } else if (type === "low") {
+        sortOption = { dailyRentalPrice: 1 }; // Low to high
+      }
+
+      if (Object.keys(sortOption).length > 0) {
+        result = await carsCollection.find().sort(sortOption).toArray();
+      } else {
+        result = await carsCollection.find().toArray(); // Default: no sort
+      }
+
       res.send(result);
-    })
+    });
+
 
     //sort get
-    app.get('/cars/sort', async(req, res) =>{
+    app.get('/cars', async(req, res) =>{
       const sort = { date: -1 };
-      const result = await carsCollection.find().sort(sort).limit(6).toArray();;
+      const result = await carsCollection.find().sort(sort).limit(6).toArray();
       res.send(result);
     })
 
@@ -131,6 +151,13 @@ async function run() {
       res.send(result);
     });
 
+
+    app.delete('/bookings/:id', async(req,res) =>{
+      const id = req.params.id;
+      const query = {_id:new ObjectId(id)}
+      const result = await bookingsCollection.deleteOne(query);
+      res.send(result);
+    })
 
 
 
