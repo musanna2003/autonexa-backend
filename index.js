@@ -29,28 +29,36 @@ async function run() {
     const carsCollection = client.db('ph_assignment_11').collection('cars')
 
     // get raw
-    app.get('/cars/:sort', async (req, res) => {
-      const type = req.params.sort;
+    app.get('/available', async (req, res) => {
+      const { search, sort } = req.query;
+
+      const filter = {};
+
+      // ✅ Search Filter (by name, can expand later)
+      if (search) {
+        filter.carModel = { $regex: search, $options: 'i' };
+      }
+
+      // ✅ Sort Options
       let sortOption = {};
-      let result;
 
-      if (type === "new") {
-        sortOption = { date: -1 };
-      } else if (type === "old") {
-        sortOption = { date: 1 };
-      } else if (type === "high") {
-        sortOption = { dailyRentalPrice: -1 }; // High to low
-      } else if (type === "low") {
-        sortOption = { dailyRentalPrice: 1 }; // Low to high
+      if (sort === "new") {
+        sortOption = { date: -1 };  // Newest first
+      } else if (sort === "old") {
+        sortOption = { date: 1 };   // Oldest first
+      } else if (sort === "high") {
+        sortOption = { dailyRentalPrice: -1 };  // High to low
+      } else if (sort === "low") {
+        sortOption = { dailyRentalPrice: 1 };   // Low to high
       }
 
-      if (Object.keys(sortOption).length > 0) {
-        result = await carsCollection.find().sort(sortOption).toArray();
-      } else {
-        result = await carsCollection.find().toArray(); // Default: no sort
+      try {
+        const cars = await carsCollection.find(filter).sort(sortOption).toArray();
+        res.send(cars);
+      } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: "Failed to fetch cars" });
       }
-
-      res.send(result);
     });
 
 
