@@ -116,6 +116,35 @@ async function run() {
       res.send(result);
     })
 
+    // patch count
+    app.patch('/cars/count/:id', async (req, res) => {
+      const carId = req.params.id;
+      const { action } = req.query; // action = "increase" or "decrease"
+
+      let update;
+
+      if (action === 'increase') {
+          update = { $inc: { count: 1 } };
+      } else if (action === 'decrease') {
+          update = { $inc: { count: -1 } };
+      } else {
+          return res.status(400).send({ message: "Invalid action type" });
+      }
+
+      try {
+          const result = await carsCollection.updateOne(
+              { _id: new ObjectId(carId) },
+              update
+          );
+
+          res.send(result);
+      } catch (error) {
+          console.error(error);
+          res.status(500).send({ message: "Failed to update count" });
+      }
+    });
+
+
 
 
 
