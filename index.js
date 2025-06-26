@@ -1,13 +1,49 @@
 const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
+
+const cookieParser = require('cookie-parser');
+const jwt = require('jsonwebtoken');
+const admin = require('firebase-admin');
+const serviceAccount = require('./firebase-service-account.json');
+
+admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount)
+});
+
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const app = express();
 const port = process.env.PORT || 3000;
 
 
-app.use(cors());
+app.use(cors({
+    origin: 'http://localhost:5173', // ✅ Frontend URL
+    credentials: true
+}));
+
 app.use(express.json());
+app.use(cookieParser());
+
+const JWT_SECRET = process.env.JWT_SECRET;
+
+const verifyJWT = (req, res, next) => {
+    const token = req.cookies.token;
+
+    if (!token) {
+        return res.status(401).send({ message: 'Unauthorized' });
+    }
+
+    jwt.verify(token, JWT_SECRET, (err, decoded) => {
+        if (err) {
+            return res.status(403).send({ message: 'Forbidden' });
+        }
+        req.decoded = decoded;
+        next();
+    });
+};
+
+
+
 
 const db_password = "ph_assignment_11_password"
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.q5x5vkb.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
@@ -25,6 +61,36 @@ async function run() {
   try {
     // Connect the client to the server	(optional starting in v4.7)
     // await client.connect();
+
+    // jwt 
+    app.post('/jwt', async (req, res) => {
+        const { idToken } = req.body;
+
+        try {
+            const decodedUser = await admin.auth().verifyIdToken(idToken);
+            const email = decodedUser.email;
+
+            const token = jwt.sign({ email }, JWT_SECRET, { expiresIn: '7d' });
+
+            res.cookie('token', token, {
+                httpOnly: true,
+                secure: false,  // ❌ false for local, ✅ true for production (HTTPS)
+                sameSite: 'Lax',
+                maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+            }).send({ success: true });
+        } catch (error) {
+            res.status(401).send({ error: 'Unauthorized' });
+        }
+    });
+
+    app.post('/logout', (req, res) => {
+      res.clearCookie('token', {
+        httpOnly: true,
+        secure: false,   // ✅ true in production
+        sameSite: 'Lax'
+      }).send({ success: true });
+    });
+
 
     const carsCollection = client.db('ph_assignment_11').collection('cars')
 
@@ -78,29 +144,53 @@ async function run() {
     });
 
     // my cars
-    app.get('/mycars/:email', async (req, res) => {
-      const user = req.params.email;
-      const query = { user: user };
+    app.get('/mycars/:email', verifyJWT, async (req, res) => {
+      const userEmail = req.decoded.email;
+      const paramEmail = req.params.email;
+
+      if (paramEmail !== userEmail) {
+        return res.status(403).send({ message: 'Forbidden' });
+      }
+
+      const query = { user: paramEmail };
       const result = await carsCollection.find(query).toArray();
+
       res.send(result);
     });
 
+
     //post
-    app.post('/cars', async(req,res) => {
-      const newPost = req.body;
-      console.log(newPost);
-      const result = await carsCollection.insertOne(newPost);
+    app.post('/cars', verifyJWT, async (req, res) => {
+      const newCar = req.body;
+      const userEmail = req.decoded.email;
+
+      // ✅ Attach who added the car
+      newCar.user = userEmail;
+
+      const result = await carsCollection.insertOne(newCar);
       res.send(result);
-    })
+    });
 
     // edit patch
-    app.patch('/cars/details/:id', async (req, res) => {
+    app.patch('/cars/details/:id', verifyJWT, async (req, res) => {
       const id = req.params.id;
       const updateFields = req.body;
+      const userEmail = req.decoded.email;
 
       const query = { _id: new ObjectId(id) };
+      const car = await carsCollection.findOne(query);
+
+      if (!car) {
+          return res.status(404).send({ message: 'Car not found' });
+      }
+
+      // ✅ Optional Ownership Check (if needed)
+      if (car.user !== userEmail) {
+          return res.status(403).send({ message: 'Forbidden. You cannot edit this car.' });
+      }
+
       const updateDoc = {
-        $set: updateFields
+          $set: updateFields,
       };
 
       const result = await carsCollection.updateOne(query, updateDoc);
@@ -109,12 +199,25 @@ async function run() {
 
 
     // delet car
-    app.delete('/cars/details/:id', async(req,res) =>{
+    app.delete('/cars/details/:id', verifyJWT, async (req, res) => {
       const id = req.params.id;
-      const query = {_id:new ObjectId(id)}
+      const userEmail = req.decoded.email;
+
+      const query = { _id: new ObjectId(id) };
+      const car = await carsCollection.findOne(query);
+
+      if (!car) {
+          return res.status(404).send({ message: 'Car not found' });
+      }
+
+      // ✅ Optional: Check if the user is the owner
+      if (car.user !== userEmail) {
+          return res.status(403).send({ message: 'Forbidden. You cannot delete this car.' });
+      }
+
       const result = await carsCollection.deleteOne(query);
       res.send(result);
-    })
+    });
 
     // patch count
     app.patch('/cars/count/:id', async (req, res) => {
@@ -152,15 +255,24 @@ async function run() {
     const bookingsCollection = client.db('ph_assignment_11').collection('bookings')
 
     //booking post
-    app.post('/bookings', async(req,res) => {
-      const newPost = req.body;
-      console.log(newPost);
-      const result = await bookingsCollection.insertOne(newPost);
+    app.post('/bookings', verifyJWT, async (req, res) => {
+      const newBooking = req.body;
+      const userEmail = req.decoded.email;
+
+      newBooking.user = userEmail;
+
+      const result = await bookingsCollection.insertOne(newBooking);
       res.send(result);
     });
 
     // my bookings
-    app.get('/bookings/:email', async (req, res) => {
+    app.get('/bookings/:email', verifyJWT, async (req, res) => {
+      const userEmail = req.decoded.email;
+      const email = req.params.email;
+
+      if (email !== userEmail) {
+        return res.status(403).send({ message: 'Forbidden' });
+      }
       const user = req.params.email;
       const query = { user: user };
       const result = await bookingsCollection.find(query).toArray();
@@ -175,13 +287,25 @@ async function run() {
 
     // patch edit booking
     // edit patch
-    app.patch('/bookings/:id', async (req, res) => {
+    app.patch('/bookings/:id', verifyJWT, async (req, res) => {
       const id = req.params.id;
       const updateFields = req.body;
+      const userEmail = req.decoded.email;
 
       const query = { _id: new ObjectId(id) };
+      const booking = await bookingsCollection.findOne(query);
+
+      if (!booking) {
+          return res.status(404).send({ message: 'Booking not found' });
+      }
+
+      // ✅ Check if the booking belongs to the authenticated user
+      if (booking.user !== userEmail) {
+          return res.status(403).send({ message: 'Forbidden. You cannot update this booking.' });
+      }
+
       const updateDoc = {
-        $set: updateFields
+          $set: updateFields,
       };
 
       const result = await bookingsCollection.updateOne(query, updateDoc);
@@ -189,12 +313,27 @@ async function run() {
     });
 
 
-    app.delete('/bookings/:id', async(req,res) =>{
+
+    app.delete('/bookings/:id', verifyJWT, async (req, res) => {
       const id = req.params.id;
-      const query = {_id:new ObjectId(id)}
+      const userEmail = req.decoded.email;
+
+      const query = { _id: new ObjectId(id) };
+      const booking = await bookingsCollection.findOne(query);
+
+      if (!booking) {
+          return res.status(404).send({ message: 'Booking not found' });
+      }
+
+      // ✅ Ownership Check
+      if (booking.user !== userEmail) {
+          return res.status(403).send({ message: 'Forbidden. You cannot delete this booking.' });
+      }
+
       const result = await bookingsCollection.deleteOne(query);
       res.send(result);
-    })
+  });
+
 
 
 
