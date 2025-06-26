@@ -17,12 +17,13 @@ const port = process.env.PORT || 3000;
 
 
 app.use(cors({
-    origin: 'http://localhost:5173', // ✅ Frontend URL
+    origin: ['https://ph-assignment-11-56f1e.web.app', 'https://your-frontend.vercel.app'], // ✅ Frontend URL
     credentials: true
 }));
 
 app.use(express.json());
 app.use(cookieParser());
+
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -72,12 +73,14 @@ async function run() {
 
             const token = jwt.sign({ email }, JWT_SECRET, { expiresIn: '7d' });
 
-            res.cookie('token', token, {
-                httpOnly: true,
-                secure: false,  // ❌ false for local, ✅ true for production (HTTPS)
-                sameSite: 'Lax',
-                maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-            }).send({ success: true });
+            const isProduction = process.env.NODE_ENV === 'production';
+
+          res.cookie('token', token, {
+              httpOnly: true,
+              secure: isProduction,   // true in production, false in dev
+              sameSite: isProduction ? 'None' : 'Lax',  // None for cross-origin
+              maxAge: 7 * 24 * 60 * 60 * 1000
+          }).send({ success: true });
         } catch (error) {
             res.status(401).send({ error: 'Unauthorized' });
         }
@@ -340,8 +343,8 @@ async function run() {
     
 
     // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+    // await client.db("admin").command({ ping: 1 });
+    // console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
